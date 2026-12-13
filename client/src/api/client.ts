@@ -1,4 +1,7 @@
 import type {
+  AvatarColor,
+  ChildOverviewItem,
+  ChildProfileCard,
   ChildStateResponse,
   CompleteSessionPayload,
   CompleteSessionResponse,
@@ -33,19 +36,28 @@ async function requestJson<T>(url: string, options?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  getChildState(): Promise<ChildStateResponse> {
-    return requestJson('/api/child/state');
+  getChildUsers(): Promise<{ users: ChildProfileCard[] }> {
+    return requestJson('/api/child/users');
   },
 
-  setKeyboardLayout(keyboard_layout: KeyboardLayoutId): Promise<{ keyboard_layout: KeyboardLayoutId }> {
+  getChildState(userId?: number): Promise<ChildStateResponse> {
+    const q = userId ? `?userId=${encodeURIComponent(userId)}` : '';
+    return requestJson(`/api/child/state${q}`);
+  },
+
+  setKeyboardLayout(
+    keyboard_layout: KeyboardLayoutId,
+    user_id?: number
+  ): Promise<{ user_id: number; keyboard_layout: KeyboardLayoutId }> {
     return requestJson('/api/child/layout', {
       method: 'PATCH',
-      body: JSON.stringify({ keyboard_layout }),
+      body: JSON.stringify({ user_id, keyboard_layout }),
     });
   },
 
-  getTargetedDrill(): Promise<TargetedDrillResponse> {
-    return requestJson('/api/child/targeted-drill');
+  getTargetedDrill(userId?: number): Promise<TargetedDrillResponse> {
+    const q = userId ? `?userId=${encodeURIComponent(userId)}` : '';
+    return requestJson(`/api/child/targeted-drill${q}`);
   },
 
   sendHeartbeat(
@@ -85,12 +97,47 @@ export const api = {
   },
 
   // Parent dashboard
-  getParentDashboard(): Promise<ParentDashboardResponse> {
-    return requestJson('/api/parent/dashboard');
+  getParentDashboard(userId?: number): Promise<ParentDashboardResponse> {
+    const q = userId ? `?userId=${encodeURIComponent(userId)}` : '';
+    return requestJson(`/api/parent/dashboard${q}`);
+  },
+
+  createChildProfile(payload: {
+    name: string;
+    avatar_color?: AvatarColor;
+    keyboard_layout?: KeyboardLayoutId;
+  }): Promise<{ user: UserProfile; children_overview: ChildOverviewItem[] }> {
+    return requestJson('/api/parent/users', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateChildProfile(
+    userId: number,
+    payload: Partial<{
+      name: string;
+      avatar_color: AvatarColor;
+      keyboard_layout: KeyboardLayoutId;
+    }>
+  ): Promise<{ user: UserProfile; children_overview: ChildOverviewItem[] }> {
+    return requestJson(`/api/parent/users/${userId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  deleteChildProfile(
+    userId: number
+  ): Promise<{ deleted_id: number; children_overview: ChildOverviewItem[] }> {
+    return requestJson(`/api/parent/users/${userId}`, {
+      method: 'DELETE',
+    });
   },
 
   updateParentSettings(
     payload: Partial<{
+      user_id: number;
       parent_pin: string;
       daily_goal_minutes: number;
       min_daily_accuracy: number;
@@ -114,6 +161,7 @@ export const api = {
   },
 
   curriculumAction(payload: {
+    user_id?: number;
     action: ParentCurriculumAction;
     lesson_id?: string;
     module_id?: number;

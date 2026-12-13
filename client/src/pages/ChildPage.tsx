@@ -17,6 +17,7 @@ import {
   Target,
   Trophy,
   Umbrella,
+  Users,
 } from 'lucide-react';
 import {
   ALL_LESSONS,
@@ -26,6 +27,7 @@ import {
   LESSON_MIN_ACCURACY,
   LESSON_MIN_WPM,
   MODULES,
+  type ChildProfileCard,
   type ChildStateResponse,
   type CompleteSessionResponse,
   type KeyboardLayoutId,
@@ -40,8 +42,11 @@ import { VirtualKeyboard } from '../components/VirtualKeyboard';
 import { HandGuide } from '../components/HandGuide';
 import { PostureOverlay } from '../components/PostureOverlay';
 import { TypingArena } from '../components/TypingArena';
+import { getAvatarStyle } from '../components/avatarColors';
 
 type ChildTab = 'practice' | 'curriculum';
+
+const STORAGE_USER_KEY = 'dactylo_selected_user_id';
 
 function generateAttemptUuid(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -55,6 +60,21 @@ interface ChildPageProps {
 }
 
 export const ChildPage: React.FC<ChildPageProps> = ({ onNavigateParent }) => {
+  const [profiles, setProfiles] = useState<ChildProfileCard[]>([]);
+  const [selectedUserId, setSelectedUserId] = useState<number | null>(() => {
+    try {
+      const saved = window.localStorage.getItem(STORAGE_USER_KEY);
+      if (saved) {
+        const parsed = Number(saved);
+        if (Number.isInteger(parsed) && parsed > 0) return parsed;
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return null;
+  });
+  const [showProfilePicker, setShowProfilePicker] = useState(false);
+
   const [state, setState] = useState<ChildStateResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -67,24 +87,76 @@ export const ChildPage: React.FC<ChildPageProps> = ({ onNavigateParent }) => {
   const [attemptUuid, setAttemptUuid] = useState<string>(() => generateAttemptUuid());
   const [completionResult, setCompletionResult] = useState<CompleteSessionResponse | null>(null);
 
-  const loadState = useCallback(async (syncSelectedLesson = false) => {
-    try {
-      const data = await api.getChildState();
-      setState(data);
-      if (syncSelectedLesson) {
-        setSelectedLessonId(data.user.active_lesson_id || ALL_LESSONS[0].id);
+  const loadState = useCallback(
+    async (userIdToLoad?: number, syncSelectedLesson = false) => {
+      try {
+        const data = await api.getChildState(userIdToLoad);
+        setState(data);
+        setProfiles(data.users);
+        setSelectedUserId(data.user.id);
+        if (syncSelectedLesson) {
+          setSelectedLessonId(data.user.active_lesson_id || ALL_LESSONS[0].id);
+        }
+        setError(null);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Erreur de chargement');
+      } finally {
+        setLoading(false);
       }
-      setError(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erreur de chargement');
-    } finally {
-      setLoading(false);
-    }
+    },
+    []
+  );
+
+  // Initial bootstrap: check available child profiles
+  useEffect(() => {
+    void (async () => {
+      try {
+        const { users } = await api.getChildUsers();
+        setProfiles(users);
+        if (users.length <= 1) {
+          const singleId = users[0]?.id;
+          setShowProfilePicker(false);
+          await loadState(singleId, true);
+        } else if (selectedUserId && users.some((u) => u.id === selectedUserId)) {
+          setShowProfilePicker(false);
+          await loadState(selectedUserId, true);
+        } else {
+          // Multiple children & no saved selection yet: show cheerful profile picker
+          setShowProfilePicker(true);
+          setLoading(false);
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Erreur de chargement');
+        setLoading(false);
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useEffect(() => {
-    void loadState(true);
-  }, [loadState]);
+  const handleSelectProfile = async (userId: number) => {
+    try {
+      window.localStorage.setItem(STORAGE_USER_KEY, String(userId));
+    } catch {
+      // ignore
+    }
+    setLoading(true);
+    setShowProfilePicker(false);
+    setMode('lesson');
+    setTab('practice');
+    setCompletionResult(null);
+    setAttemptUuid(generateAttemptUuid());
+    await loadState(userId, true);
+  };
+
+  const handleOpenProfilePicker = async () => {
+    try {
+      const { users } = await api.getChildUsers();
+      setProfiles(users);
+    } catch {
+      // keep existing profiles list
+    }
+    setShowProfilePicker(true);
+  };
 
   const layoutId: KeyboardLayoutId = state?.user.keyboard_layout ?? 'qwertz_ch';
   const currentLesson: LessonDefinition = useMemo(
@@ -109,6 +181,7 @@ export const ChildPage: React.FC<ChildPageProps> = ({ onNavigateParent }) => {
     }) => {
       try {
         const res = await api.completeSession({
+          user_id: state?.user.id,
           attempt_uuid: snap.attempt_uuid,
           lesson_id: mode === 'lesson' ? currentLesson.id : null,
           mode,
@@ -119,15 +192,16 @@ export const ChildPage: React.FC<ChildPageProps> = ({ onNavigateParent }) => {
           completed: true,
         });
         setCompletionResult(res);
-        await loadState(false);
+        await loadState(state?.user.id, false);
       } catch (err) {
         console.error('Erreur sauvegarde fin séance:', err);
       }
     },
-    [mode, currentLesson.id, loadState]
+    [state?.user.id, mode, currentLesson.id, loadState]
   );
 
   const engine = useTypingEngine({
+    userId: state?.user.id,
     attemptUuid,
     text: exerciseText,
     layoutId,
@@ -176,7 +250,7 @@ export const ChildPage: React.FC<ChildPageProps> = ({ onNavigateParent }) => {
   const startTargetedDrill = async () => {
     setActionError(null);
     try {
-      const drill = await api.getTargetedDrill();
+      const drill = await api.getTargetedDrill(state?.user.id);
       setTargetedDrill(drill);
       setMode('targeted');
       setCompletionResult(null);
@@ -193,7 +267,7 @@ export const ChildPage: React.FC<ChildPageProps> = ({ onNavigateParent }) => {
 
   const handleLayoutChange = async (newLayout: KeyboardLayoutId) => {
     try {
-      await api.setKeyboardLayout(newLayout);
+      await api.setKeyboardLayout(newLayout, state?.user.id);
       setState((prev) =>
         prev ? { ...prev, user: { ...prev.user, keyboard_layout: newLayout } } : prev
       );
@@ -211,13 +285,13 @@ export const ChildPage: React.FC<ChildPageProps> = ({ onNavigateParent }) => {
     );
   }
 
-  if (error || !state) {
+  if (error) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50 p-6">
         <div className="bg-white border border-red-200 rounded-2xl p-6 max-w-md text-center shadow-sm">
-          <p className="text-red-700 font-semibold mb-3">{error || 'Serveur inaccessible'}</p>
+          <p className="text-red-700 font-semibold mb-3">{error}</p>
           <button
-            onClick={() => void loadState(true)}
+            onClick={() => void loadState(selectedUserId ?? undefined, true)}
             className="px-4 py-2 rounded-xl bg-sky-600 text-white font-semibold hover:bg-sky-700"
           >
             Réessayer
@@ -226,6 +300,100 @@ export const ChildPage: React.FC<ChildPageProps> = ({ onNavigateParent }) => {
       </div>
     );
   }
+
+  // Cheerful Profile Picker when multiple children exist
+  if (showProfilePicker && profiles.length >= 2) {
+    return (
+      <div
+        data-testid="profile-picker"
+        className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-6"
+      >
+        <div className="w-full max-w-3xl">
+          <div className="flex items-center justify-between mb-6">
+            <div className="flex items-center gap-3">
+              <div className="w-11 h-11 rounded-2xl bg-sky-600 text-white flex items-center justify-center shadow-sm">
+                <Keyboard className="w-6 h-6" />
+              </div>
+              <div>
+                <h1 className="text-2xl font-bold text-slate-900">Qui s’entraîne aujourd’hui ?</h1>
+                <p className="text-sm text-slate-500">Choisis ton prénom pour démarrer ta séance</p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={onNavigateParent}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 text-xs font-semibold"
+            >
+              <Shield className="w-4 h-4" />
+              Espace Parent
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+            {profiles.map((p) => {
+              const av = getAvatarStyle(p.avatar_color);
+              const initial = (p.name.trim()[0] || '?').toUpperCase();
+              const goalMs = Math.max(1, p.daily_goal_minutes * 60_000);
+              const pct = Math.min(100, Math.round((p.today_active_ms / goalMs) * 100));
+
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  data-testid={`profile-card-${p.id}`}
+                  onClick={() => void handleSelectProfile(p.id)}
+                  className={`text-left bg-white rounded-2xl border-2 ${av.border} hover:shadow-md hover:scale-[1.02] transition-all p-5 flex flex-col gap-3`}
+                >
+                  <div className="flex items-center gap-3">
+                    <div
+                      className={`w-12 h-12 rounded-2xl ${av.bg} text-white font-bold text-xl flex items-center justify-center shadow-sm shrink-0`}
+                    >
+                      {initial}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-lg font-bold text-slate-900 truncate">{p.name}</div>
+                      <div className="text-xs text-slate-500">
+                        {p.completed_lessons_count} leçon{p.completed_lessons_count > 1 ? 's' : ''} validée
+                        {p.completed_lessons_count > 1 ? 's' : ''}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="w-full">
+                    <div className="flex items-center justify-between text-xs font-semibold mb-1">
+                      <span className={p.today_goal_met ? 'text-emerald-700' : 'text-slate-600'}>
+                        {p.today_goal_met
+                          ? 'Séance validée ✓'
+                          : `${formatDurationMs(p.today_active_ms)} / ${p.daily_goal_minutes}:00`}
+                      </span>
+                      <span className="inline-flex items-center gap-1 text-orange-600">
+                        <Flame className="w-3.5 h-3.5" /> {p.current_streak} j
+                      </span>
+                    </div>
+                    <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                      <div
+                        className={`h-full rounded-full ${
+                          p.today_goal_met ? 'bg-emerald-500' : av.bg
+                        }`}
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!state) {
+    return null;
+  }
+
+  const userAvatar = getAvatarStyle(state.user.avatar_color);
 
   const goalMs = state.today.daily_goal_minutes * 60_000;
   // Combine persisted today active_ms + any unsynced active time from current attempt for live bar feel
@@ -267,13 +435,33 @@ export const ChildPage: React.FC<ChildPageProps> = ({ onNavigateParent }) => {
       <header className="bg-white border-b border-slate-200 sticky top-0 z-30">
         <div className="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-sky-600 text-white flex items-center justify-center shadow-sm">
-              <Keyboard className="w-5 h-5" />
+            <div
+              className={`w-10 h-10 rounded-xl ${userAvatar.bg} text-white flex items-center justify-center shadow-sm font-bold text-base`}
+            >
+              {profiles.length >= 2 ? (
+                (state.user.name.trim()[0] || 'D').toUpperCase()
+              ) : (
+                <Keyboard className="w-5 h-5" />
+              )}
             </div>
             <div>
               <h1 className="text-lg font-bold text-slate-900 leading-tight">Dactylo</h1>
-              <p className="text-xs text-slate-500">Bonjour {state.user.name} !</p>
+              <p data-testid="child-greeting" className="text-xs text-slate-500">
+                Bonjour {state.user.name} !
+              </p>
             </div>
+            {profiles.length >= 2 && (
+              <button
+                type="button"
+                data-testid="btn-switch-profile"
+                onClick={() => void handleOpenProfilePicker()}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors"
+                title="Changer de profil enfant"
+              >
+                <Users className="w-3.5 h-3.5" />
+                Changer
+              </button>
+            )}
           </div>
 
           {/* Daily Goal Progress */}

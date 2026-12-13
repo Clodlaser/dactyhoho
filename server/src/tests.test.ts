@@ -12,7 +12,7 @@ import {
   isLessonValidated,
   MODULES,
 } from '../../shared/src/index.js';
-import { initDatabase, setSetting } from './db.js';
+import { createUser, getAllUsers, getLessonProgressMap, initDatabase, setSetting } from './db.js';
 import { calculateStreak, toggleVacationMode } from './streak.js';
 import { maybeTriggerDailyNtfy } from './ntfy.js';
 
@@ -175,8 +175,27 @@ test('ntfy daily notification triggers once atomically and sends expected header
   assert.equal(received[0].headers['authorization'], 'Bearer secret-token-123');
   assert.equal(received[0].headers['tags'], 'white_check_mark,keyboard');
   assert.equal(received[0].headers['priority'], 'default');
+  assert.ok(String(received[0].headers['title']).includes('Enfant'));
   assert.ok(received[0].body.includes('Temps actif'));
   assert.ok(received[0].body.includes('Précision'));
+
+  // Multi-user isolation: create 2nd child Emma and verify independent lessons & ntfy
+  const emma = createUser(db, { name: 'Emma', avatar_color: 'emerald', keyboard_layout: 'qwertz_ch' });
+  assert.equal(getAllUsers(db).length, 2);
+  const emmaProgress = getLessonProgressMap(db, emma.id);
+  assert.equal(Object.keys(emmaProgress).length, ALL_LESSONS.length);
+  assert.equal(emmaProgress['m1-l1'].status, 'in_progress');
+  assert.equal(emmaProgress['m1-l2'].status, 'locked');
+
+  db.prepare(
+    `INSERT INTO daily_progress (user_id, date, active_ms, valid_chars, error_chars, avg_wpm, avg_accuracy, goal_met, notified_at, updated_at)
+     VALUES (?, ?, 620000, 950, 20, 19, 97.9, 0, NULL, ?)`
+  ).run(emma.id, todayStr, new Date().toISOString());
+
+  const emmaNotif = await maybeTriggerDailyNtfy(db, emma.id, todayStr);
+  assert.equal(emmaNotif, true);
+  assert.equal(received.length, 2);
+  assert.ok(String(received[1].headers['title']).includes('Emma'));
 
   db.close();
   await new Promise<void>((resolve) => mockServer.close(() => resolve()));

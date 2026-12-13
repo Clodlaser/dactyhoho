@@ -9,6 +9,7 @@ const HEARTBEAT_INTERVAL_MS = 10_000;
 const INITIAL_BURST_MS = 250;
 
 export interface ActiveTimerOptions {
+  userId?: number;
   attemptUuid: string;
   lessonId: string | null;
   mode: SessionMode;
@@ -17,6 +18,7 @@ export interface ActiveTimerOptions {
 }
 
 export function useActiveTimer({
+  userId,
   attemptUuid,
   lessonId,
   mode,
@@ -39,8 +41,8 @@ export function useActiveTimer({
   const onSyncRef = useRef(onSync);
   onSyncRef.current = onSync;
 
-  const metaRef = useRef({ attemptUuid, lessonId, mode, enabled });
-  metaRef.current = { attemptUuid, lessonId, mode, enabled };
+  const metaRef = useRef({ userId, attemptUuid, lessonId, mode, enabled });
+  metaRef.current = { userId, attemptUuid, lessonId, mode, enabled };
 
   // Reset when attemptUuid changes (new exercise or restart)
   useEffect(() => {
@@ -59,7 +61,7 @@ export function useActiveTimer({
   }, [attemptUuid]);
 
   const flushHeartbeat = useCallback(async (keepalive = false) => {
-    const { attemptUuid: uuid, lessonId: lid, mode: m } = metaRef.current;
+    const { userId: uid, attemptUuid: uuid, lessonId: lid, mode: m } = metaRef.current;
     const curActive = activeMsRef.current;
     const curValid = validCharsRef.current;
     const curErrors = errorCharsRef.current;
@@ -83,6 +85,7 @@ export function useActiveTimer({
     try {
       const res = await api.sendHeartbeat(
         {
+          user_id: uid,
           attempt_uuid: uuid,
           lesson_id: lid,
           mode: m,

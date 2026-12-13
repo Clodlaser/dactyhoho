@@ -18,14 +18,19 @@ import {
   SkipForward,
   Sliders,
   Target,
+  Trash2,
   Umbrella,
   Unlock,
+  UserPlus,
+  Users,
 } from 'lucide-react';
 import {
   formatDurationMs,
   formatDurationVerbose,
   getLessonById,
   MODULES,
+  type AvatarColor,
+  type KeyboardLayoutId,
   type LessonStatus,
   type ParentCurriculumAction,
   type ParentDashboardResponse,
@@ -33,6 +38,7 @@ import {
 import { api } from '../api/client';
 import { Heatmap90Days } from '../components/Heatmap90Days';
 import { ProgressCharts } from '../components/ProgressCharts';
+import { AVATAR_COLOR_LIST, getAvatarStyle } from '../components/avatarColors';
 
 const WEEKDAYS = [
   { id: 1, short: 'Lun' },
@@ -58,12 +64,20 @@ export const ParentPage: React.FC<ParentPageProps> = ({ onNavigateChild }) => {
   const [loginBusy, setLoginBusy] = useState(false);
 
   const [dashboard, setDashboard] = useState<ParentDashboardResponse | null>(null);
+  const [selectedUserId, setSelectedUserId] = useState<number | undefined>(undefined);
   const [activeSection, setActiveSection] = useState<ParentSection>('overview');
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [toast, setToast] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
+  // Add child modal/form state
+  const [showAddChild, setShowAddChild] = useState(false);
+  const [newChildName, setNewChildName] = useState('');
+  const [newChildColor, setNewChildColor] = useState<AvatarColor>('emerald');
+  const [newChildLayout, setNewChildLayout] = useState<KeyboardLayoutId>('qwertz_ch');
+
   // Settings form state
   const [childName, setChildName] = useState('');
+  const [childColor, setChildColor] = useState<AvatarColor>('sky');
   const [newPin, setNewPin] = useState('');
   const [goalMinutes, setGoalMinutes] = useState(10);
   const [minAccuracy, setMinAccuracy] = useState(85);
@@ -83,11 +97,13 @@ export const ParentPage: React.FC<ParentPageProps> = ({ onNavigateChild }) => {
     }, 3500);
   };
 
-  const loadDashboard = useCallback(async () => {
+  const loadDashboard = useCallback(async (targetUserId?: number) => {
     try {
-      const data = await api.getParentDashboard();
+      const data = await api.getParentDashboard(targetUserId);
       setDashboard(data);
+      setSelectedUserId(data.user.id);
       setChildName(data.user.name);
+      setChildColor(data.user.avatar_color);
       setGoalMinutes(data.settings.daily_goal_minutes);
       setMinAccuracy(data.settings.min_daily_accuracy);
       setNtfyUrl(data.settings.ntfy_server_url);
@@ -137,13 +153,57 @@ export const ParentPage: React.FC<ParentPageProps> = ({ onNavigateChild }) => {
     setDashboard(null);
   };
 
+  const handleSelectChild = async (userId: number) => {
+    setSelectedUserId(userId);
+    await loadDashboard(userId);
+  };
+
+  const handleCreateChild = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = newChildName.trim();
+    if (!trimmed) return;
+    setBusyAction('create-child');
+    try {
+      const res = await api.createChildProfile({
+        name: trimmed,
+        avatar_color: newChildColor,
+        keyboard_layout: newChildLayout,
+      });
+      setNewChildName('');
+      setShowAddChild(false);
+      await loadDashboard(res.user.id);
+      showToast('ok', `Profil « ${res.user.name} » créé avec succès !`);
+    } catch (err) {
+      showToast('err', err instanceof Error ? err.message : 'Erreur création profil');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleDeleteChild = async (userId: number, name: string) => {
+    if (!window.confirm(`Supprimer définitivement le profil de ${name} et toute sa progression ?`)) {
+      return;
+    }
+    setBusyAction(`delete-${userId}`);
+    try {
+      await api.deleteChildProfile(userId);
+      const nextId = dashboard?.children_overview.find((c) => c.id !== userId)?.id;
+      await loadDashboard(nextId);
+      showToast('ok', `Profil « ${name} » supprimé.`);
+    } catch (err) {
+      showToast('err', err instanceof Error ? err.message : 'Erreur suppression');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
   const handleToggleVacation = async () => {
     if (!dashboard) return;
     const nextVal = !dashboard.settings.vacation_mode;
     setBusyAction('vacation');
     try {
-      await api.updateParentSettings({ vacation_mode: nextVal });
-      await loadDashboard();
+      await api.updateParentSettings({ user_id: selectedUserId, vacation_mode: nextVal });
+      await loadDashboard(selectedUserId);
       showToast(
         'ok',
         nextVal ? 'Mode Vacances activé : la série est gelée.' : 'Mode Vacances désactivé.'
@@ -166,8 +226,8 @@ export const ParentPage: React.FC<ParentPageProps> = ({ onNavigateChild }) => {
     const nextDays = Array.from(current).sort((a, b) => a - b);
     setBusyAction(`day-${dayId}`);
     try {
-      await api.updateParentSettings({ required_days: nextDays });
-      await loadDashboard();
+      await api.updateParentSettings({ user_id: selectedUserId, required_days: nextDays });
+      await loadDashboard(selectedUserId);
     } catch (err) {
       showToast('err', err instanceof Error ? err.message : 'Erreur');
     } finally {
@@ -184,6 +244,7 @@ export const ParentPage: React.FC<ParentPageProps> = ({ onNavigateChild }) => {
     setBusyAction(key);
     try {
       const res = await api.curriculumAction({
+        user_id: selectedUserId,
         action,
         lesson_id: lessonId,
         module_id: moduleId,
@@ -209,8 +270,14 @@ export const ParentPage: React.FC<ParentPageProps> = ({ onNavigateChild }) => {
     e.preventDefault();
     setBusyAction('save-settings');
     try {
+      if (selectedUserId) {
+        await api.updateChildProfile(selectedUserId, {
+          name: childName,
+          avatar_color: childColor,
+        });
+      }
       await api.updateParentSettings({
-        child_name: childName,
+        user_id: selectedUserId,
         parent_pin: newPin.trim() || undefined,
         daily_goal_minutes: goalMinutes,
         min_daily_accuracy: minAccuracy,
@@ -220,7 +287,7 @@ export const ParentPage: React.FC<ParentPageProps> = ({ onNavigateChild }) => {
         clear_ntfy_token: clearNtfyToken,
       });
       setNewPin('');
-      await loadDashboard();
+      await loadDashboard(selectedUserId);
       showToast('ok', 'Configuration enregistrée et appliquée à chaud.');
     } catch (err) {
       showToast('err', err instanceof Error ? err.message : 'Erreur de sauvegarde');
@@ -448,6 +515,145 @@ export const ParentPage: React.FC<ParentPageProps> = ({ onNavigateChild }) => {
       )}
 
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 py-5 flex flex-col gap-5">
+        {/* Multi-child selector & daily overview bar */}
+        <section
+          data-testid="parent-children-bar"
+          className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div className="flex items-center gap-2">
+              <Users className="w-4 h-4 text-slate-600" />
+              <h2 className="text-sm font-bold text-slate-900">
+                Profils enfants ({dashboard.children_overview.length})
+              </h2>
+            </div>
+            <button
+              type="button"
+              data-testid="btn-open-add-child"
+              onClick={() => setShowAddChild((v) => !v)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-600 text-white text-xs font-semibold hover:bg-sky-700 transition-colors"
+            >
+              <UserPlus className="w-3.5 h-3.5" />
+              Ajouter un enfant
+            </button>
+          </div>
+
+          <div className="flex flex-wrap gap-2.5">
+            {dashboard.children_overview.map((child) => {
+              const av = getAvatarStyle(child.avatar_color);
+              const isSelected = child.id === dashboard.user.id;
+              return (
+                <button
+                  key={child.id}
+                  type="button"
+                  data-testid={`parent-child-pill-${child.id}`}
+                  data-selected={isSelected ? 'true' : 'false'}
+                  onClick={() => void handleSelectChild(child.id)}
+                  className={`flex items-center gap-2.5 px-3.5 py-2 rounded-xl border-2 text-left transition-all ${
+                    isSelected
+                      ? `${av.softBg} ${av.border} ring-2 ${av.ring} shadow-sm`
+                      : 'bg-slate-50 border-slate-200 hover:bg-slate-100'
+                  }`}
+                >
+                  <span
+                    className={`w-8 h-8 rounded-lg ${av.bg} text-white font-bold text-sm flex items-center justify-center shrink-0`}
+                  >
+                    {(child.name.trim()[0] || '?').toUpperCase()}
+                  </span>
+                  <div>
+                    <div className="text-sm font-bold text-slate-900 leading-tight">
+                      {child.name}
+                    </div>
+                    <div className="text-[11px] font-semibold text-slate-500 flex items-center gap-1.5">
+                      <span
+                        className={child.today_goal_met ? 'text-emerald-700' : 'text-slate-600'}
+                      >
+                        {child.today_goal_met
+                          ? 'Validé ✓'
+                          : `${formatDurationMs(child.today_active_ms)} / ${child.daily_goal_minutes}:00`}
+                      </span>
+                      <span>·</span>
+                      <span className="text-orange-600">{child.current_streak} j</span>
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          {showAddChild && (
+            <form
+              onSubmit={handleCreateChild}
+              data-testid="add-child-form"
+              className="mt-4 pt-4 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-4 gap-3 items-end"
+            >
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Prénom</label>
+                <input
+                  type="text"
+                  data-testid="input-new-child-name"
+                  required
+                  maxLength={40}
+                  value={newChildName}
+                  onChange={(e) => setNewChildName(e.target.value)}
+                  placeholder="Ex. Emma"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-sky-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Couleur</label>
+                <div className="flex items-center gap-1.5 py-1.5">
+                  {AVATAR_COLOR_LIST.map((col) => {
+                    const st = getAvatarStyle(col);
+                    return (
+                      <button
+                        key={col}
+                        type="button"
+                        onClick={() => setNewChildColor(col)}
+                        title={st.label}
+                        className={`w-6 h-6 rounded-full ${st.bg} transition-transform ${
+                          newChildColor === col ? 'ring-2 ring-offset-2 ring-slate-900 scale-110' : 'opacity-70 hover:opacity-100'
+                        }`}
+                      />
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Clavier</label>
+                <select
+                  value={newChildLayout}
+                  onChange={(e) => setNewChildLayout(e.target.value as KeyboardLayoutId)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white focus:ring-2 focus:ring-sky-500"
+                >
+                  <option value="qwertz_ch">QWERTZ Suisse Romand</option>
+                  <option value="azerty_fr">AZERTY Français</option>
+                </select>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="submit"
+                  data-testid="btn-submit-add-child"
+                  disabled={busyAction === 'create-child' || !newChildName.trim()}
+                  className="flex-1 py-2 px-3 rounded-xl bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 disabled:opacity-50"
+                >
+                  Créer
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowAddChild(false)}
+                  className="py-2 px-3 rounded-xl border border-slate-300 text-slate-600 text-sm font-semibold hover:bg-slate-100"
+                >
+                  Annuler
+                </button>
+              </div>
+            </form>
+          )}
+        </section>
+
         {/* SECTION 1: Overview & Streak */}
         {activeSection === 'overview' && (
           <>
@@ -890,8 +1096,25 @@ export const ParentPage: React.FC<ParentPageProps> = ({ onNavigateChild }) => {
             className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm flex flex-col gap-6"
           >
             <div>
-              <h2 className="text-base font-bold text-slate-900 mb-3">Profil & Objectifs quotidiens</h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <h2 className="text-base font-bold text-slate-900">
+                  Profil sélectionné ({dashboard.user.name}) & Objectifs familiaux
+                </h2>
+                {dashboard.children_overview.length > 1 && (
+                  <button
+                    type="button"
+                    data-testid="btn-delete-selected-child"
+                    disabled={busyAction !== null}
+                    onClick={() => void handleDeleteChild(dashboard.user.id, dashboard.user.name)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 text-xs font-semibold"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Supprimer ce profil
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Prénom de l’enfant
@@ -905,7 +1128,30 @@ export const ParentPage: React.FC<ParentPageProps> = ({ onNavigateChild }) => {
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Objectif quotidien (minutes)
+                    Couleur d’avatar
+                  </label>
+                  <div className="flex items-center gap-1.5 py-2">
+                    {AVATAR_COLOR_LIST.map((col) => {
+                      const st = getAvatarStyle(col);
+                      return (
+                        <button
+                          key={col}
+                          type="button"
+                          onClick={() => setChildColor(col)}
+                          title={st.label}
+                          className={`w-6 h-6 rounded-full ${st.bg} transition-transform ${
+                            childColor === col
+                              ? 'ring-2 ring-offset-2 ring-slate-900 scale-110'
+                              : 'opacity-70 hover:opacity-100'
+                          }`}
+                        />
+                      );
+                    })}
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Objectif quotidien (min)
                   </label>
                   <input
                     type="number"
@@ -931,7 +1177,7 @@ export const ParentPage: React.FC<ParentPageProps> = ({ onNavigateChild }) => {
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Nouveau code PIN (laisser vide pour conserver)
+                    Nouveau code PIN (optionnel)
                   </label>
                   <input
                     type="password"

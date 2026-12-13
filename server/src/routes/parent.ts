@@ -4,6 +4,8 @@ import {
   FIRST_LESSON_ID,
   getLessonById,
   MODULES,
+  type AvatarColor,
+  type KeyboardLayoutId,
   type ParentCurriculumAction,
   type ParentDashboardResponse,
   type SessionMode,
@@ -23,16 +25,19 @@ import {
   verifyPin,
 } from '../auth.js';
 import {
-  getActiveUser,
+  createUser,
+  getAllUsers,
   getLessonProgressMap,
   getLocalDateStr,
   getRawSettings,
+  getUserByIdOrDefault,
   setSetting,
   toParentSettingsDTO,
+  VALID_AVATAR_COLORS,
 } from '../db.js';
 import { calculateStreak, getChart30Days, getHeatmap90Days, toggleVacationMode } from '../streak.js';
 import { maybeTriggerDailyNtfy, sendNtfyNotification } from '../ntfy.js';
-import { getTodaySummary, getTopKeyErrors } from './child.js';
+import { buildChildrenOverview, getTodaySummary, getTopKeyErrors } from './child.js';
 
 export function createParentRouter(db: Database.Database): Router {
   const router = Router();
@@ -77,8 +82,8 @@ export function createParentRouter(db: Database.Database): Router {
   });
 
   // Protected parent dashboard
-  router.get('/parent/dashboard', requireAuth, (_req, res) => {
-    const user = getActiveUser(db);
+  router.get('/parent/dashboard', requireAuth, (req, res) => {
+    const user = getUserByIdOrDefault(db, req.query.userId as string | undefined);
     const rawSettings = getRawSettings(db);
     const todayStr = getLocalDateStr();
     const today = getTodaySummary(db, user.id, todayStr);
@@ -100,6 +105,7 @@ export function createParentRouter(db: Database.Database): Router {
     const chart = getChart30Days(db, user.id, todayStr);
     const top7 = getTopKeyErrors(db, user.id, 7, 5);
     const top30 = getTopKeyErrors(db, user.id, 30, 5);
+    const childrenOverview = buildChildrenOverview(db, todayStr);
 
     const sessionRows = db
       .prepare(
@@ -125,6 +131,7 @@ export function createParentRouter(db: Database.Database): Router {
 
     const response: ParentDashboardResponse = {
       user,
+      children_overview: childrenOverview,
       today,
       streak,
       progress,
@@ -148,7 +155,7 @@ export function createParentRouter(db: Database.Database): Router {
   router.put('/parent/settings', requireAuth, async (req, res) => {
     const body = req.body ?? {};
     const todayStr = getLocalDateStr();
-    const user = getActiveUser(db);
+    const user = getUserByIdOrDefault(db, body.user_id);
 
     if (typeof body.parent_pin === 'string' && body.parent_pin.trim().length > 0) {
       const cleanPin = body.parent_pin.trim();
@@ -222,8 +229,10 @@ export function createParentRouter(db: Database.Database): Router {
       );
     }
 
-    // Re-evaluate today's goal status if thresholds changed
-    await maybeTriggerDailyNtfy(db, user.id, todayStr);
+    // Re-evaluate today's goal status for all children if thresholds changed
+    for (const u of getAllUsers(db)) {
+      await maybeTriggerDailyNtfy(db, u.id, todayStr);
+    }
 
     const updatedRaw = getRawSettings(db);
     res.json({
@@ -239,12 +248,93 @@ export function createParentRouter(db: Database.Database): Router {
     });
   });
 
+  // Child profiles CRUD
+  router.post('/parent/users', requireAuth, (req, res) => {
+    const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+    if (name.length < 1 || name.length > 40) {
+      res.status(400).json({ error: 'Le prénom doit contenir entre 1 et 40 caractères.' });
+      return;
+    }
+    const avatarColor = req.body?.avatar_color as AvatarColor | undefined;
+    const layout = req.body?.keyboard_layout as KeyboardLayoutId | undefined;
+    const created = createUser(db, {
+      name,
+      avatar_color: avatarColor,
+      keyboard_layout: layout,
+    });
+    res.status(201).json({
+      user: created,
+      children_overview: buildChildrenOverview(db, getLocalDateStr()),
+    });
+  });
+
+  router.patch('/parent/users/:id', requireAuth, (req, res) => {
+    const targetId = Number(req.params.id);
+    if (!Number.isInteger(targetId) || targetId <= 0) {
+      res.status(400).json({ error: 'Identifiant utilisateur invalide.' });
+      return;
+    }
+    const existing = db.prepare('SELECT id FROM users WHERE id = ?').get(targetId) as
+      | { id: number }
+      | undefined;
+    if (!existing) {
+      res.status(404).json({ error: 'Profil introuvable.' });
+      return;
+    }
+
+    const body = req.body ?? {};
+    if (typeof body.name === 'string') {
+      const cleanName = body.name.trim();
+      if (cleanName.length < 1 || cleanName.length > 40) {
+        res.status(400).json({ error: 'Le prénom doit contenir entre 1 et 40 caractères.' });
+        return;
+      }
+      db.prepare('UPDATE users SET name = ? WHERE id = ?').run(cleanName, targetId);
+    }
+    if (typeof body.avatar_color === 'string' && VALID_AVATAR_COLORS.includes(body.avatar_color as AvatarColor)) {
+      db.prepare('UPDATE users SET avatar_color = ? WHERE id = ?').run(body.avatar_color, targetId);
+    }
+    if (body.keyboard_layout === 'qwertz_ch' || body.keyboard_layout === 'azerty_fr') {
+      db.prepare('UPDATE users SET keyboard_layout = ? WHERE id = ?').run(
+        body.keyboard_layout,
+        targetId
+      );
+    }
+
+    res.json({
+      user: getUserByIdOrDefault(db, targetId),
+      children_overview: buildChildrenOverview(db, getLocalDateStr()),
+    });
+  });
+
+  router.delete('/parent/users/:id', requireAuth, (req, res) => {
+    const targetId = Number(req.params.id);
+    if (!Number.isInteger(targetId) || targetId <= 0) {
+      res.status(400).json({ error: 'Identifiant utilisateur invalide.' });
+      return;
+    }
+    const all = getAllUsers(db);
+    if (all.length <= 1) {
+      res.status(400).json({ error: 'Impossible de supprimer le dernier profil enfant.' });
+      return;
+    }
+    const info = db.prepare('DELETE FROM users WHERE id = ?').run(targetId);
+    if (info.changes === 0) {
+      res.status(404).json({ error: 'Profil introuvable.' });
+      return;
+    }
+    res.json({
+      deleted_id: targetId,
+      children_overview: buildChildrenOverview(db, getLocalDateStr()),
+    });
+  });
+
   // One-click curriculum management
   router.post('/parent/curriculum/action', requireAuth, (req, res) => {
     const action = req.body?.action as ParentCurriculumAction;
     const lessonId = typeof req.body?.lesson_id === 'string' ? req.body.lesson_id : undefined;
     const moduleId = req.body?.module_id !== undefined ? Number(req.body.module_id) : undefined;
-    const user = getActiveUser(db);
+    const user = getUserByIdOrDefault(db, req.body?.user_id);
     const nowIso = new Date().toISOString();
 
     if (action === 'unlock_module') {
@@ -265,7 +355,7 @@ export function createParentRouter(db: Database.Database): Router {
       });
       tx();
       res.json({
-        user: getActiveUser(db),
+        user: getUserByIdOrDefault(db, user.id),
         progress: getLessonProgressMap(db, user.id),
       });
       return;
@@ -333,7 +423,7 @@ export function createParentRouter(db: Database.Database): Router {
     }
 
     res.json({
-      user: getActiveUser(db),
+      user: getUserByIdOrDefault(db, user.id),
       progress: getLessonProgressMap(db, user.id),
     });
   });

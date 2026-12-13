@@ -8,6 +8,8 @@ import {
   getLessonById,
   getNextLesson,
   isLessonValidated,
+  type ChildOverviewItem,
+  type ChildProfileCard,
   type ChildStateResponse,
   type CompleteSessionPayload,
   type CompleteSessionResponse,
@@ -17,10 +19,11 @@ import {
   type TargetedDrillResponse,
 } from '../../../shared/src/index.js';
 import {
-  getActiveUser,
+  getAllUsers,
   getLessonProgressMap,
   getLocalDateStr,
   getRawSettings,
+  getUserByIdOrDefault,
   shiftDateStr,
 } from '../db.js';
 import { calculateStreak } from '../streak.js';
@@ -97,6 +100,41 @@ export function getTodaySummary(
     daily_goal_minutes: settings.daily_goal_minutes,
     min_daily_accuracy: settings.min_daily_accuracy,
   };
+}
+
+export function buildChildrenOverview(
+  db: Database.Database,
+  todayStr: string
+): ChildOverviewItem[] {
+  const users = getAllUsers(db);
+  const settings = getRawSettings(db);
+
+  return users.map((u) => {
+    const today = getTodaySummary(db, u.id, todayStr);
+    const streak = calculateStreak(
+      db,
+      u.id,
+      todayStr,
+      settings.required_days,
+      settings.vacation_mode
+    );
+    const completedRow = db
+      .prepare(
+        `SELECT COUNT(*) AS cnt FROM lesson_progress WHERE user_id = ? AND status = 'completed'`
+      )
+      .get(u.id) as { cnt: number };
+
+    return {
+      ...u,
+      today_active_ms: today.active_ms,
+      today_goal_met: today.goal_met,
+      today_avg_wpm: today.avg_wpm,
+      today_avg_accuracy: today.avg_accuracy,
+      daily_goal_minutes: settings.daily_goal_minutes,
+      current_streak: streak.current_streak,
+      completed_lessons_count: completedRow.cnt,
+    };
+  });
 }
 
 interface ProgressTxResult {
@@ -311,7 +349,7 @@ function applyProgressTransaction(
              WHERE user_id = ? AND lesson_id = ? AND status = 'locked'`
           ).run(nowIso, userId, next.id);
 
-          const user = getActiveUser(db);
+          const user = getUserByIdOrDefault(db, userId);
           if (user.active_lesson_id === lessonId) {
             db.prepare('UPDATE users SET active_lesson_id = ? WHERE id = ?').run(next.id, userId);
           }
@@ -334,8 +372,18 @@ function applyProgressTransaction(
 export function createChildRouter(db: Database.Database): Router {
   const router = Router();
 
-  router.get('/child/state', (_req, res) => {
-    const user = getActiveUser(db);
+  router.get('/child/users', (_req, res) => {
+    const todayStr = getLocalDateStr();
+    const overview = buildChildrenOverview(db, todayStr);
+    const users: ChildProfileCard[] = overview.map(
+      ({ today_avg_wpm: _w, today_avg_accuracy: _a, ...card }) => card
+    );
+    res.json({ users });
+  });
+
+  router.get('/child/state', (req, res) => {
+    const requestedUserId = req.query.userId as string | undefined;
+    const user = getUserByIdOrDefault(db, requestedUserId);
     const settings = getRawSettings(db);
     const todayStr = getLocalDateStr();
     const today = getTodaySummary(db, user.id, todayStr);
@@ -348,9 +396,13 @@ export function createChildRouter(db: Database.Database): Router {
     );
     const progress = getLessonProgressMap(db, user.id);
     const topErrors = getTopKeyErrors(db, user.id, 7, 5);
+    const users: ChildProfileCard[] = buildChildrenOverview(db, todayStr).map(
+      ({ today_avg_wpm: _w, today_avg_accuracy: _a, ...card }) => card
+    );
 
     const response: ChildStateResponse = {
       user,
+      users,
       today,
       streak,
       progress,
@@ -365,13 +417,13 @@ export function createChildRouter(db: Database.Database): Router {
       res.status(400).json({ error: 'Disposition clavier invalide.' });
       return;
     }
-    const user = getActiveUser(db);
+    const user = getUserByIdOrDefault(db, req.body?.user_id);
     db.prepare('UPDATE users SET keyboard_layout = ? WHERE id = ?').run(layout, user.id);
-    res.json({ keyboard_layout: layout });
+    res.json({ user_id: user.id, keyboard_layout: layout });
   });
 
-  router.get('/child/targeted-drill', (_req, res) => {
-    const user = getActiveUser(db);
+  router.get('/child/targeted-drill', (req, res) => {
+    const user = getUserByIdOrDefault(db, req.query.userId as string | undefined);
     const top3 = getTopKeyErrors(db, user.id, 7, 3);
     let targetChars: string[];
     let source: 'errors_7d' | 'fallback';
@@ -401,7 +453,7 @@ export function createChildRouter(db: Database.Database): Router {
       return;
     }
 
-    const user = getActiveUser(db);
+    const user = getUserByIdOrDefault(db, payload.user_id);
     const todayStr = getLocalDateStr();
     applyProgressTransaction(db, user.id, todayStr, payload, false);
 
@@ -426,7 +478,7 @@ export function createChildRouter(db: Database.Database): Router {
       return;
     }
 
-    const user = getActiveUser(db);
+    const user = getUserByIdOrDefault(db, payload.user_id);
     const todayStr = getLocalDateStr();
     const txRes = applyProgressTransaction(db, user.id, todayStr, payload, true);
 

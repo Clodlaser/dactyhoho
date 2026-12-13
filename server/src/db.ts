@@ -4,6 +4,7 @@ import Database from 'better-sqlite3';
 import {
   ALL_LESSONS,
   FIRST_LESSON_ID,
+  type AvatarColor,
   type KeyboardLayoutId,
   type LessonProgressRecord,
   type ParentSettingsDTO,
@@ -68,6 +69,7 @@ export function initDatabase(dbPath?: string): Database.Database {
     CREATE TABLE IF NOT EXISTS users (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL,
+      avatar_color TEXT NOT NULL DEFAULT 'sky',
       keyboard_layout TEXT NOT NULL DEFAULT 'qwertz_ch',
       active_lesson_id TEXT NOT NULL,
       created_at TEXT NOT NULL
@@ -143,8 +145,36 @@ export function initDatabase(dbPath?: string): Database.Database {
     CREATE INDEX IF NOT EXISTS idx_daily_progress_user_date ON daily_progress(user_id, date);
   `);
 
+  // Safe idempotent migration for existing databases
+  const userCols = db.prepare('PRAGMA table_info(users)').all() as Array<{ name: string }>;
+  if (!userCols.some((c) => c.name === 'avatar_color')) {
+    db.exec(`ALTER TABLE users ADD COLUMN avatar_color TEXT NOT NULL DEFAULT 'sky'`);
+  }
+
   seedDefaults(db);
   return db;
+}
+
+export const VALID_AVATAR_COLORS: AvatarColor[] = [
+  'sky',
+  'emerald',
+  'violet',
+  'amber',
+  'rose',
+  'indigo',
+];
+
+export function seedLessonsForUser(db: Database.Database, userId: number): void {
+  const now = new Date().toISOString();
+  const insertProgress = db.prepare(
+    `INSERT OR IGNORE INTO lesson_progress
+     (user_id, lesson_id, status, best_wpm, best_accuracy, attempts, completed_at, updated_at)
+     VALUES (?, ?, ?, 0, 0, 0, NULL, ?)`
+  );
+  for (const lesson of ALL_LESSONS) {
+    const initialStatus = lesson.id === FIRST_LESSON_ID ? 'in_progress' : 'locked';
+    insertProgress.run(userId, lesson.id, initialStatus, now);
+  }
 }
 
 function seedDefaults(db: Database.Database): void {
@@ -170,31 +200,22 @@ function seedDefaults(db: Database.Database): void {
     insertSetting.run('required_days', JSON.stringify([1, 2, 3, 4, 5]), now);
     insertSetting.run('vacation_mode', '0', now);
 
-    const existingUser = db.prepare('SELECT id FROM users ORDER BY id ASC LIMIT 1').get() as
-      | { id: number }
-      | undefined;
+    const existingUsers = db.prepare('SELECT id FROM users ORDER BY id ASC').all() as Array<{
+      id: number;
+    }>;
 
-    let userId: number;
-    if (!existingUser) {
+    if (existingUsers.length === 0) {
       const info = db
         .prepare(
-          'INSERT INTO users (name, keyboard_layout, active_lesson_id, created_at) VALUES (?, ?, ?, ?)'
+          `INSERT INTO users (name, avatar_color, keyboard_layout, active_lesson_id, created_at)
+           VALUES (?, 'sky', 'qwertz_ch', ?, ?)`
         )
-        .run('Enfant', 'qwertz_ch', FIRST_LESSON_ID, now);
-      userId = Number(info.lastInsertRowid);
+        .run('Enfant', FIRST_LESSON_ID, now);
+      seedLessonsForUser(db, Number(info.lastInsertRowid));
     } else {
-      userId = existingUser.id;
-    }
-
-    const insertProgress = db.prepare(
-      `INSERT OR IGNORE INTO lesson_progress
-       (user_id, lesson_id, status, best_wpm, best_accuracy, attempts, completed_at, updated_at)
-       VALUES (?, ?, ?, 0, 0, 0, NULL, ?)`
-    );
-
-    for (const lesson of ALL_LESSONS) {
-      const initialStatus = lesson.id === FIRST_LESSON_ID ? 'in_progress' : 'locked';
-      insertProgress.run(userId, lesson.id, initialStatus, now);
+      for (const u of existingUsers) {
+        seedLessonsForUser(db, u.id);
+      }
     }
   });
 
@@ -250,16 +271,71 @@ export function setSetting(db: Database.Database, key: string, value: string): v
   ).run(key, value, now);
 }
 
-export function getActiveUser(db: Database.Database): UserProfile {
-  const row = db
-    .prepare('SELECT id, name, keyboard_layout, active_lesson_id FROM users ORDER BY id ASC LIMIT 1')
-    .get() as {
-    id: number;
-    name: string;
-    keyboard_layout: KeyboardLayoutId;
-    active_lesson_id: string;
-  };
-  return row;
+export function getAllUsers(db: Database.Database): UserProfile[] {
+  return db
+    .prepare(
+      'SELECT id, name, avatar_color, keyboard_layout, active_lesson_id FROM users ORDER BY id ASC'
+    )
+    .all() as UserProfile[];
+}
+
+export function getUserByIdOrDefault(
+  db: Database.Database,
+  requestedId?: number | string | null
+): UserProfile {
+  const numId =
+    requestedId !== undefined && requestedId !== null && String(requestedId).trim() !== ''
+      ? Number(requestedId)
+      : NaN;
+
+  if (Number.isInteger(numId) && numId > 0) {
+    const found = db
+      .prepare(
+        'SELECT id, name, avatar_color, keyboard_layout, active_lesson_id FROM users WHERE id = ?'
+      )
+      .get(numId) as UserProfile | undefined;
+    if (found) return found;
+  }
+
+  return db
+    .prepare(
+      'SELECT id, name, avatar_color, keyboard_layout, active_lesson_id FROM users ORDER BY id ASC LIMIT 1'
+    )
+    .get() as UserProfile;
+}
+
+export function getActiveUser(db: Database.Database, requestedId?: number | string | null): UserProfile {
+  return getUserByIdOrDefault(db, requestedId);
+}
+
+export function createUser(
+  db: Database.Database,
+  params: { name: string; avatar_color?: AvatarColor; keyboard_layout?: KeyboardLayoutId }
+): UserProfile {
+  const now = new Date().toISOString();
+  const cleanName = params.name.trim().slice(0, 40);
+  const existingCount = (db.prepare('SELECT COUNT(*) AS cnt FROM users').get() as { cnt: number })
+    .cnt;
+  const color: AvatarColor =
+    params.avatar_color && VALID_AVATAR_COLORS.includes(params.avatar_color)
+      ? params.avatar_color
+      : VALID_AVATAR_COLORS[existingCount % VALID_AVATAR_COLORS.length];
+  const layout: KeyboardLayoutId =
+    params.keyboard_layout === 'azerty_fr' ? 'azerty_fr' : 'qwertz_ch';
+
+  const tx = db.transaction(() => {
+    const info = db
+      .prepare(
+        `INSERT INTO users (name, avatar_color, keyboard_layout, active_lesson_id, created_at)
+         VALUES (?, ?, ?, ?, ?)`
+      )
+      .run(cleanName, color, layout, FIRST_LESSON_ID, now);
+    const id = Number(info.lastInsertRowid);
+    seedLessonsForUser(db, id);
+    return getUserByIdOrDefault(db, id);
+  });
+
+  return tx();
 }
 
 export function getLessonProgressMap(

@@ -103,15 +103,32 @@ export interface StreakInfo {
   today_is_required: boolean;
 }
 
+export type AvatarColor = 'sky' | 'emerald' | 'violet' | 'amber' | 'rose' | 'indigo';
+
 export interface UserProfile {
   id: number;
   name: string;
+  avatar_color: AvatarColor;
   keyboard_layout: KeyboardLayoutId;
   active_lesson_id: string;
 }
 
+export interface ChildProfileCard extends UserProfile {
+  today_active_ms: number;
+  today_goal_met: boolean;
+  daily_goal_minutes: number;
+  current_streak: number;
+  completed_lessons_count: number;
+}
+
+export interface ChildOverviewItem extends ChildProfileCard {
+  today_avg_wpm: number;
+  today_avg_accuracy: number;
+}
+
 export interface ChildStateResponse {
   user: UserProfile;
+  users: ChildProfileCard[];
   today: DailyProgressSummary;
   streak: StreakInfo;
   progress: Record<string, LessonProgressRecord>;
@@ -126,6 +143,7 @@ export interface TargetedDrillResponse {
 }
 
 export interface HeartbeatPayload {
+  user_id?: number;
   attempt_uuid: string;
   lesson_id: string | null;
   mode: SessionMode;
@@ -162,6 +180,7 @@ export interface ParentSettingsDTO {
 
 export interface ParentDashboardResponse {
   user: UserProfile;
+  children_overview: ChildOverviewItem[];
   today: DailyProgressSummary;
   streak: StreakInfo;
   progress: Record<string, LessonProgressRecord>;

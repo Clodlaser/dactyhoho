@@ -57,6 +57,7 @@ const SOFTWARE_DEAD_MAP: Record<string, Record<string, string>> = {
 };
 
 export interface TypingEngineOptions {
+  userId?: number;
   attemptUuid: string;
   text: string;
   layoutId: KeyboardLayoutId;
@@ -75,6 +76,7 @@ export interface TypingEngineOptions {
 }
 
 export function useTypingEngine({
+  userId,
   attemptUuid,
   text,
   layoutId,
@@ -122,6 +124,7 @@ export function useTypingEngine({
   onFinishRef.current = onFinish;
 
   const timer = useActiveTimer({
+    userId,
     attemptUuid,
     lessonId,
     mode,

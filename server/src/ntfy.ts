@@ -1,6 +1,6 @@
 import type Database from 'better-sqlite3';
 import { formatDurationVerbose, getLessonById } from '../../shared/src/index.js';
-import { getActiveUser, getRawSettings } from './db.js';
+import { getRawSettings, getUserByIdOrDefault } from './db.js';
 import { calculateStreak } from './streak.js';
 
 export interface NtfySendParams {
@@ -29,9 +29,10 @@ export async function sendNtfyNotification(params: NtfySendParams): Promise<Ntfy
   }
 
   const url = `${cleanBase}/${encodeURIComponent(cleanTopic)}`;
+  const safeHeaderTitle = params.title.replace(/[^\x20-\xFF]/g, '-');
   const headers: Record<string, string> = {
     'Content-Type': 'text/plain; charset=utf-8',
-    Title: params.title,
+    Title: safeHeaderTitle,
     Priority: params.priority ?? 'default',
     Tags: params.tags ?? 'white_check_mark,keyboard',
   };
@@ -124,7 +125,7 @@ export async function maybeTriggerDailyNtfy(
     return false;
   }
 
-  const user = getActiveUser(db);
+  const user = getUserByIdOrDefault(db, userId);
   const lesson = getLessonById(user.active_lesson_id);
   const streak = calculateStreak(
     db,
@@ -147,7 +148,7 @@ export async function maybeTriggerDailyNtfy(
     serverUrl: settings.ntfy_server_url,
     topic: settings.ntfy_topic,
     token: settings.ntfy_token,
-    title: 'Séance dactylo validée',
+    title: `Séance dactylo validée - ${user.name}`,
     body: bodyLines.join('\n'),
     priority: 'default',
     tags: 'white_check_mark,keyboard',
