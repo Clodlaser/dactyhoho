@@ -1,0 +1,19 @@
+services:
+  dactylo:
+    build: .
+    container_name: dactyhoho
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./data:/app/data
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - TZ=${TZ:-Europe/Zurich}
+      - PARENT_PIN=${PARENT_PIN:-1234}
+      - DAILY_GOAL_MINUTES=${DAILY_GOAL_MINUTES:-10}
+      - MIN_DAILY_ACCURACY=${MIN_DAILY_ACCURACY:-85}
+      - NTFY_SERVER_URL=${NTFY_SERVER_URL:-https://ntfy.sh}
+      - NTFY_TOPIC=${NTFY_TOPIC:-richon-infra-k7x2m9}
+      - NTFY_TOKEN=${NTFY_TOKEN:-}
