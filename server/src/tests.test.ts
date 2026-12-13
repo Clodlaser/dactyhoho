@@ -7,6 +7,8 @@ import {
   calculateAccuracy,
   calculateNetWpm,
   getCharacterInstruction,
+  getLessonById,
+  getLessonTextForLayout,
   isLessonValidated,
   MODULES,
 } from '../../shared/src/index.js';
@@ -70,13 +72,36 @@ test('QWERTZ CH-FR & AZERTY FR layouts: opposite Shift and dead-key decompositio
   assert.equal(azertyECirc.steps[1].code, 'KeyE');
 });
 
-test('Curriculum: 6 modules populated and targeted drill builder works', () => {
+test('Curriculum: 6 modules populated, all chars typeable, real words in reviews & targeted drills', () => {
   assert.equal(MODULES.length, 6);
   assert.ok(ALL_LESSONS.length >= 30);
 
+  // Every character in every lesson must be resolvable on both QWERTZ CH-FR and AZERTY FR
+  for (const layout of ['qwertz_ch', 'azerty_fr'] as const) {
+    for (const lesson of ALL_LESSONS) {
+      const txt = getLessonTextForLayout(lesson, layout);
+      for (const ch of Array.from(txt)) {
+        assert.ok(
+          getCharacterInstruction(layout, ch),
+          `Untypeable char "${ch}" in lesson ${lesson.id} on layout ${layout}`
+        );
+      }
+    }
+  }
+
+  // Module 1 review uses strictly home-row keys + spaces
+  const m1Review = getLessonById('m1-l6')!;
+  const homeRowChars = new Set(['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l', 'é', ' ']);
+  for (const ch of Array.from(m1Review.text)) {
+    assert.ok(homeRowChars.has(ch), `Unexpected non-home-row char "${ch}" in m1-l6`);
+  }
+
+  // Targeted drill uses real words only (no synthetic "êê êa êe" warmup)
   const drill = buildTargetedDrillText(['ê', 'z', 'q']);
   assert.ok(drill.length >= 350);
   assert.ok(drill.includes('ê'));
+  assert.ok(!drill.includes('êê'));
+  assert.ok(!drill.includes('zz za'));
 });
 
 test('Streak calculation respects optional weekends and vacation mode freeze', () => {

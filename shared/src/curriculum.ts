@@ -44,10 +44,10 @@ export const MODULES: ModuleDefinition[] = [
         title: 'Les auriculaires : A et É',
         subtitle: 'Travaille les petits doigts sur A et É',
         focusKeys: ['a', 'é', 's', 'l', 'd', 'k', 'f', 'j'],
-        text: 'aaa ééé afa jéj asdf jklé la sa fa da fada dada las sas aléa salsa la fada a la salsa',
+        text: 'aaa ééé la sa fa da las sas fada dada salsa salé salés aléa aléas la salsa salé',
         azertySubtitle: 'Travaille les petits doigts sur Q et M (et A/É)',
         azertyFocusKeys: ['a', 'é', 'q', 'm', 's', 'l', 'd', 'k', 'f', 'j'],
-        azertyText: 'qqq mmm qfq jmj qsdf jklm la sa fa ma fada dada salsa la salsa de mama',
+        azertyText: 'qqq mmm la sa ma fa dada fada salsa mama las sas la salsa mama',
       },
       {
         id: 'm1-l5',
@@ -57,7 +57,7 @@ export const MODULES: ModuleDefinition[] = [
         title: 'Extension des index : G et H',
         subtitle: 'Atteins G avec l’index gauche et H avec l’index droit',
         focusKeys: ['g', 'h', 'f', 'j', 'a', 's', 'd', 'k', 'l', 'é'],
-        text: 'fgf jhj gh hg fg jh gala saga flash hall dahl shah gag ah ha gala saga la saga du hall',
+        text: 'fgf jhj gala saga flash hall haka gag ah ha la saga gala flash haka salsa hall',
       },
       {
         id: 'm1-l6',
@@ -65,9 +65,9 @@ export const MODULES: ModuleDefinition[] = [
         orderInModule: 6,
         globalOrder: 6,
         title: 'Bilan rangée de repos',
-        subtitle: 'Enchaîne toutes les touches de repos avec fluidité',
+        subtitle: 'Enchaîne toutes les touches de repos avec de vrais mots',
         focusKeys: ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l', 'é'],
-        text: 'la salsa a la gala la saga flash du hall dada fada aléa sahara la gala de salsa ah ha',
+        text: 'la salsa salé la saga gala flash hall haka dada fada jasa aléa sas las gag ah ha gala flash haka',
       },
     ],
   },
@@ -84,7 +84,7 @@ export const MODULES: ModuleDefinition[] = [
         title: 'Majeurs en haut : E et I',
         subtitle: 'Monte les majeurs sur E et I',
         focusKeys: ['e', 'i'],
-        text: 'ded kik fe ji le de sel fil ile fiel aide jade idée fiel fée selle aile file idée fidèle',
+        text: 'ded kik le de sel fil aile file aide jade idée fée selle délai agile salade falaise siffle glisse',
       },
       {
         id: 'm2-l2',
@@ -94,7 +94,7 @@ export const MODULES: ModuleDefinition[] = [
         title: 'Index en haut : R et U',
         subtitle: 'Monte les index sur R et U',
         focusKeys: ['r', 'u'],
-        text: 'frf juj rue dur furie fleur lueur refus allure fusée ruche rire durer hurler la fleur dure',
+        text: 'frf juj rue dur furie fleur lueur refus allure fusée rire durer hurler fraise ruelle radis girafe huile',
       },
       {
         id: 'm2-l3',
@@ -104,7 +104,7 @@ export const MODULES: ModuleDefinition[] = [
         title: 'Index étendus : T et Z',
         subtitle: 'Atteins T (index gauche) et Z (index droit en QWERTZ)',
         focusKeys: ['t', 'z'],
-        text: 'ftf jzj zeste gazelle lézard trajet tarte titre tortue étoile azur fête zèbre jazz terre',
+        text: 'ftf jzj zeste gazelle lézard trajet tarte titre azur jazz terre tigre guitare statue lettre riz gaz',
       },
       {
         id: 'm2-l4',
@@ -114,7 +114,7 @@ export const MODULES: ModuleDefinition[] = [
         title: 'Annulaires en haut : W et O',
         subtitle: 'Monte les annulaires sur W et O',
         focusKeys: ['w', 'o'],
-        text: 'sws lol kiwi wagon watt koala robot trésor vélo moto loto photo rose soleil oiseau lourd',
+        text: 'sws lol kiwi watt koala trésor loto rose soleil oiseau lourd tortue étoile roi tour ours roue fort zoo',
       },
       {
         id: 'm2-l5',
@@ -124,7 +124,7 @@ export const MODULES: ModuleDefinition[] = [
         title: 'Auriculaires en haut : Q et P',
         subtitle: 'Monte les auriculaires sur Q et P',
         focusKeys: ['q', 'p'],
-        text: 'aqa épé pique pirate paquet quatre requin équipe plage pomme poule pluie petite planète',
+        text: 'aqa épé pique pirate paquet quatre équipe plage poule pluie petite porte poire poulpe parapluie tulipe flaque',
       },
       {
         id: 'm2-l6',
@@ -134,10 +134,10 @@ export const MODULES: ModuleDefinition[] = [
         title: 'Accents du haut : È et Ü',
         subtitle: 'Utilise la touche È (et Shift gauche + È pour Ü en QWERTZ)',
         focusKeys: ['è', 'ü'],
-        text: 'père frère règle élève flèche lièvre rivière lumière zèbre lèvre mètre très près müesli',
+        text: 'père frère règle très près siège piège liège poète légère fière prière fougère guère grüezi',
         azertySubtitle: 'Utilise la touche È et les mots avec accent grave',
         azertyFocusKeys: ['è'],
-        azertyText: 'père frère règle élève flèche lièvre rivière lumière zèbre lèvre mètre très près planète',
+        azertyText: 'père frère règle très près siège piège liège poète légère fière prière fougère guère élise',
       },
       {
         id: 'm2-l7',
@@ -147,7 +147,7 @@ export const MODULES: ModuleDefinition[] = [
         title: 'Bilan rangée supérieure',
         subtitle: 'Combine la rangée de repos et toute la rangée supérieure',
         focusKeys: ['q', 'w', 'e', 'r', 't', 'z', 'u', 'i', 'o', 'p', 'è'],
-        text: 'le petit pirate regarde la grosse étoile rouge sur la rivière claire le requin file vite',
+        text: 'le petit pirate regarde la grosse étoile dorée sur la plage le père et le frère filent près du phare très haut la tortue glisse sous la pluie',
       },
     ],
   },
@@ -214,7 +214,7 @@ export const MODULES: ModuleDefinition[] = [
         title: 'Bilan alphabet complet',
         subtitle: 'Toutes les lettres minuscules sont maintenant à toi',
         focusKeys: ['v', 'm', 'c', 'x', 'y', 'b', 'n'],
-        text: 'un brave lynx observe une baleine bleue qui nage calmement dans une grande baie calme.',
+        text: 'un brave lynx observe une baleine bleue qui nage calmement dans une grande baie. un joyeux kayak glisse près du volcan calme avec un kiwi et un yoyo.',
       },
     ],
   },
@@ -271,7 +271,7 @@ export const MODULES: ModuleDefinition[] = [
         title: 'Tréma (¨) et révision des accents',
         subtitle: 'Combine majuscules, circonflexe et tréma (Noël, maïs, canoë)',
         focusKeys: ['ë', 'ï', 'ü', 'ê', 'ç'],
-        text: 'Noël maïs canoë naïf héroïque Zoé va dans la forêt près du château avec son frère.',
+        text: 'Noël approche. Zoé et Loïc partent en canoë sur la rivière près de la forêt. Le garçon mange du maïs grillé et une crêpe chaude devant le vieux château.',
       },
     ],
   },
@@ -427,13 +427,20 @@ const TARGETED_WORD_BANK: string[] = [
   'garçon', 'leçon', 'glaçon', 'français', 'façade', 'zèbre', 'azur', 'zeste',
   'kiwi', 'wagon', 'taxi', 'boxe', 'texte', 'exemple', 'quatre', 'équipe',
   'paquet', 'pique', 'père', 'frère', 'lumière', 'lièvre', 'flèche', 'rêve',
-  'vitesse', 'science', 'nature', 'lumière', 'couleur', 'éclair', 'rayon', 'monde',
-  'copain', 'bonheur', 'sourire', 'voyage', 'horizon', 'océan', 'tempête', 'brise',
+  'vitesse', 'science', 'nature', 'couleur', 'éclair', 'rayon', 'monde', 'copain',
+  'bonheur', 'sourire', 'voyage', 'horizon', 'océan', 'tempête', 'brise', 'phare',
+  'girafe', 'poulpe', 'tulipe', 'parapluie', 'fougère', 'cascade', 'salade', 'falaise',
+  'jubile', 'jongle', 'jungle', 'joyeux', 'judo', 'jupe', 'jus', 'journal',
+  'flamme', 'flaque', 'flocon', 'faucon', 'fenêtre', 'feuille', 'farine', 'forgeron',
+  'Alice', 'Lucas', 'Emma', 'Léo', 'Zoé', 'Hugo', 'Clara', 'Nathan', 'Ines', 'Camille',
 ];
+
+const HYPHENATED_WORDS = ['arc-en-ciel', 'porte-clés', 'cache-cache', 'mini-bus', 'après-midi', 'grand-père'];
+const APOSTROPHE_PHRASES = ["l'oiseau", "l'étoile", "l'aventure", "l'océan", "l'école", "d'or", "c'est"];
 
 /**
  * Generates a long, engaging drill string (~450 chars, plenty for a 2-minute session)
- * heavily focused on the provided target characters.
+ * composed exclusively of real French words focused on the provided target characters.
  */
 export function buildTargetedDrillText(targetChars: string[]): string {
   const cleanTargets = targetChars
@@ -442,50 +449,54 @@ export function buildTargetedDrillText(targetChars: string[]): string {
   const effectiveTargets = cleanTargets.length > 0 ? cleanTargets : ['e', 'r', 't'];
 
   const lowerTargets = effectiveTargets.map((c) => c.toLowerCase());
+  const hasUpperTarget = effectiveTargets.some((c) => c !== c.toLowerCase() && c === c.toUpperCase());
 
-  // 1. Short warm-up drills focusing directly on the 3 chars
-  const warmupParts: string[] = [];
-  for (const ch of effectiveTargets) {
-    if (/[a-zA-Zéèêëàâäîïôöùûüç]/.test(ch)) {
-      warmupParts.push(`${ch}${ch} ${ch}a ${ch}e`);
-    } else {
-      warmupParts.push(`la${ch} le${ch}`);
-    }
-  }
-
-  // 2. Matching French words from bank
+  // Rank real French words by how strongly they match the target characters
   const matchingWords = TARGETED_WORD_BANK.filter((word) => {
     const lw = word.toLowerCase();
-    return lowerTargets.some((t) => lw.includes(t) || word.includes(t));
+    return effectiveTargets.some((t, i) =>
+      hasUpperTarget && t !== lowerTargets[i] ? word.includes(t) : lw.includes(lowerTargets[i])
+    );
   });
 
-  // Sort words by how many target chars they hit
   matchingWords.sort((a, b) => {
-    const scoreA = lowerTargets.reduce((acc, t) => acc + (a.toLowerCase().split(t).length - 1), 0);
-    const scoreB = lowerTargets.reduce((acc, t) => acc + (b.toLowerCase().split(t).length - 1), 0);
-    return scoreB - scoreA;
+    const score = (w: string) => {
+      const lw = w.toLowerCase();
+      return effectiveTargets.reduce((acc, t, i) => {
+        const exactHits = w.split(t).length - 1;
+        const lowerHits = lw.split(lowerTargets[i]).length - 1;
+        return acc + exactHits * 2 + lowerHits;
+      }, 0);
+    };
+    return score(b) - score(a);
   });
 
-  const pool = matchingWords.length >= 12 ? matchingWords.slice(0, 32) : [...matchingWords, ...TARGETED_WORD_BANK.slice(0, 20)];
+  const pool =
+    matchingWords.length >= 12
+      ? matchingWords.slice(0, 36)
+      : [...matchingWords, ...TARGETED_WORD_BANK.filter((w) => !matchingWords.includes(w)).slice(0, 24)];
 
-  // Handle punctuation / digit targets by interweaving them naturally
+  // Handle punctuation / digit targets naturally with real French expressions
   const nonAlphaTargets = effectiveTargets.filter((c) => !/[a-zA-Zéèêëàâäîïôöùûüç]/.test(c));
 
-  const chunks: string[] = [...warmupParts];
+  const chunks: string[] = [];
   let idx = 0;
-  let totalLen = chunks.join(' ').length;
+  let totalLen = 0;
 
   while (totalLen < 420) {
-    const word = pool[idx % pool.length];
-    let item = word;
+    let item = pool[idx % pool.length];
     if (nonAlphaTargets.length > 0 && idx % 3 === 2) {
       const sym = nonAlphaTargets[idx % nonAlphaTargets.length];
       if (/[0-9]/.test(sym)) {
-        item = `${sym}${((idx % 9) + 1)} ${word}`;
-      } else if (sym === "'" || sym === '-') {
-        item = `${word}${sym}ami`;
+        item = `${sym}${((idx % 9) + 1)} ${item}`;
+      } else if (sym === '-') {
+        item = HYPHENATED_WORDS[idx % HYPHENATED_WORDS.length];
+      } else if (sym === "'") {
+        item = APOSTROPHE_PHRASES[idx % APOSTROPHE_PHRASES.length];
+      } else if (sym === '!' || sym === '?' || sym === ':') {
+        item = `${item} ${sym}`;
       } else {
-        item = `${word}${sym}`;
+        item = `${item}${sym}`;
       }
     }
     chunks.push(item);
